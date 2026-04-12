@@ -17,7 +17,8 @@ Zaka/
 └── Source/
     └── Zaka/
         ├── Core/                    # Engine Extensions & Global Utilities
-        ├── Framework/               # Game Rules & Flow Control (GameMode, State)
+        ├── Framework/               # Component, Controller, Logic
+        ├── Game/                    # Game Rules & Flow Control (GameMode, State)
         ├── Interfaces/              # Centralized Interface Definitions (Abstraction Layer)
         ├── Characters/              # Character Logic (Mover, Motion Matching, etc.)
         ├── Movement/                # Mover Component Logic
