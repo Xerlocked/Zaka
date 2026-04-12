@@ -36,7 +36,7 @@ protected:
 	void SetWarpTargets();
 	
 	UFUNCTION(BlueprintCallable, Category = "TraverseComponent|Function")
-	void SetMovementMode(EMoverMovementMode NewMovementMode);
+	void SetMovementMode(EMovementMode NewMovementMode);
 	
 	UFUNCTION(BlueprintCallable, Category = "TraverseComponent|Function")
 	void SetReplicationBehavior(bool bClientAuthoritative);

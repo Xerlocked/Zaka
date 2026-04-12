@@ -60,7 +60,7 @@ void UZakaTraverseComponent::PerformTraversalAction()
 	SetWarpTargets();
 	
 	CharacterProperties.Capsule->IgnoreComponentWhenMoving(TraversalCheckResult.HitComponent, true);
-	SetMovementMode(EMoverMovementMode::InAir);
+	SetMovementMode(MOVE_Flying);
 	SetReplicationBehavior(true);
 }
 
@@ -176,12 +176,34 @@ void UZakaTraverseComponent::SetWarpTargets()
 	}
 }
 
-void UZakaTraverseComponent::SetMovementMode(EMoverMovementMode NewMovementMode)
+void UZakaTraverseComponent::SetMovementMode(const EMovementMode NewMovementMode)
 {
+	FName MovementModeName = FName("Walking");
+	switch (NewMovementMode)
+	{
+		case MOVE_None:
+		case MOVE_Walking:
+		case MOVE_NavWalking:
+		case MOVE_Swimming:
+		case MOVE_Custom:
+		case MOVE_MAX:
+		break;
+		
+		case MOVE_Flying:
+			MovementModeName = FName("Flying");
+			break;
+		
+		case MOVE_Falling:
+			MovementModeName = FName("Falling");
+			break;
+	}
+	
+	Mover->QueueNextMode(MovementModeName);
 }
 
 void UZakaTraverseComponent::SetReplicationBehavior(bool bClientAuthoritative)
 {
+	// Maybe CMC only.
 }
 
 void UZakaTraverseComponent::OnCompletedMontage(FName NotifyName)
@@ -211,17 +233,20 @@ void UZakaTraverseComponent::FinishTraversal()
 	switch (TraversalCheckResult.ActionType)
 	{
 		case ETraversalActionType::None:
-			SetMovementMode(EMoverMovementMode::OnGround);
-			break;
-		case ETraversalActionType::Vault:
-			SetMovementMode(EMoverMovementMode::InAir);
-			break;
+			SetMovementMode(MOVE_Walking);
+		break;
+		
 		case ETraversalActionType::Mantle:
-			SetMovementMode(EMoverMovementMode::OnGround);
-			break;
+			SetMovementMode(MOVE_Walking);
+		break;
+		
 		case ETraversalActionType::Hurdle:
-			SetMovementMode(EMoverMovementMode::OnGround);
-			break;
+			SetMovementMode(MOVE_Walking);
+		break;
+		
+		case ETraversalActionType::Vault:
+			SetMovementMode(MOVE_Falling);
+		break;
 	}
 	
 	GetWorld()->GetTimerManager().SetTimer(TraversalTimerHandle, FTimerDelegate::CreateLambda([this]()
