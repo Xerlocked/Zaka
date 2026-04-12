@@ -26,7 +26,12 @@ protected:
 	
 	UFUNCTION(BlueprintCallable, Category = "TraverseComponent|Function")
 	void TryTraversalAction(float TraversalInputCheck, bool& TraversalCheckFailed, bool& MontageSelectionFailed);
-	
+
+	/**
+	 * In order for the actor to move to the exact points on the obstacle, 
+	 * we use a Motion Warping component which warps the montage’s root motion using notify states on the montage. 
+	 * This function updates the warp targets in the component using the ledge locations.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "TraverseComponent|Function")
 	void SetWarpTargets();
 	
