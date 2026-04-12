@@ -3,6 +3,7 @@
 #include "Characters/ZakaPlayerCharacter.h"
 #include "EnhancedInputSubsystems.h"
 #include "Camera/CameraComponent.h"
+#include "DefaultMovementSet/CharacterMoverComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 
 AZakaPlayerCharacter::AZakaPlayerCharacter() : CachedMoveInput(FVector2D::ZeroVector) , bIsJumpPressed(false)
@@ -23,6 +24,9 @@ AZakaPlayerCharacter::AZakaPlayerCharacter() : CachedMoveInput(FVector2D::ZeroVe
 	CameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("CameraComponent"));
 	CameraComponent->SetupAttachment(SpringArmComponent);
 	CameraComponent->bUsePawnControlRotation = false;
+	
+	// Mover
+	MoverComponent = CreateDefaultSubobject<UCharacterMoverComponent>(TEXT("MoverComponent"));
 }
 
 void AZakaPlayerCharacter::SetupInput()
@@ -40,6 +44,16 @@ void AZakaPlayerCharacter::SetupInput()
 			}
 		}
 	}
+}
+
+FCharacterPropertiesForTraversal AZakaPlayerCharacter::GetPropertiesForTraversal() const
+{
+	return FCharacterPropertiesForTraversal();
+}
+
+UCharacterMoverComponent* AZakaPlayerCharacter::GetMoverComponent() const
+{
+	return MoverComponent;
 }
 
 void AZakaPlayerCharacter::BeginPlay()

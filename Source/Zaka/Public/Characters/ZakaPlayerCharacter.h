@@ -4,6 +4,8 @@
 
 #include "CoreMinimal.h"
 #include "Characters/ZakaBasePawn.h"
+#include "Interfaces/ZakaMoverInterface.h"
+#include "Interfaces/ZakaPawnInterface.h"
 #include "ZakaPlayerCharacter.generated.h"
 
 class USpringArmComponent;
@@ -20,7 +22,7 @@ struct FInputActionValue;
  * ProduceInput에서 소비하기 위한 입력 캐시.
  */
 UCLASS()
-class ZAKA_API AZakaPlayerCharacter : public AZakaBasePawn
+class ZAKA_API AZakaPlayerCharacter : public AZakaBasePawn, public IZakaPawnInterface, public IZakaMoverInterface
 {
 	GENERATED_BODY()
 
@@ -31,6 +33,15 @@ public:
 	
 	UFUNCTION(BlueprintCallable, Category = "Input")
 	void SetupInput();
+	
+
+	// ~~ Begin IZakaPawnInterface Implementation ~~
+	virtual FCharacterPropertiesForTraversal GetPropertiesForTraversal() const override;
+	// ~~ End IZakaPawnInterface Implementation ~~
+	
+	// ~~ Begin IZakaMoverInterface Implementation ~~
+	virtual UCharacterMoverComponent* GetMoverComponent() const override;
+	// ~~ End IZakaMoverInterface Implementation ~~
 	
 protected:
 	// --- Camera ---
@@ -55,6 +66,9 @@ protected:
 	/** 점프 입력 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Input")
 	bool bIsJumpPressed;
+	
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mover")
+	TObjectPtr<UCharacterMoverComponent> MoverComponent;
 
 private:
 	// --- Camera Defaults ---
