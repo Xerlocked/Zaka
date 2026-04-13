@@ -1,4 +1,4 @@
-﻿// Copyright Zaka Project. All Rights Reserved.
+// Copyright Zaka Project. All Rights Reserved.
 
 
 #include "Framework/ZakaTraverseComponent.h"
@@ -90,13 +90,13 @@ void UZakaTraverseComponent::TryTraversalAction(FTraversalCheckInputs TraversalI
 		CharacterProperties = PawnInterface->GetPropertiesForTraversal();
 	}
 	
-	FVector ActorLocation = GetOwner()->GetActorLocation();
-	float CapsuleRadius = CharacterProperties.Capsule->GetScaledCapsuleRadius();
-	float CapsuleHalfHeight = CharacterProperties.Capsule->GetScaledCapsuleHalfHeight();
+	const FVector ActorLocation = GetOwner()->GetActorLocation();
+	const float CapsuleRadius = CharacterProperties.Capsule->GetScaledCapsuleRadius();
+	const float CapsuleHalfHeight = CharacterProperties.Capsule->GetScaledCapsuleHalfHeight();
 	
 	// Step 2.1: Perform a trace in the actor's forward direction to find a Traversable Level Block. If found, set the Hit Component, if not, exit the function.
-	FVector TraceStartLocation = ActorLocation + TraversalInputCheck.TraceOriginOffset;
-	FVector TraceEndLocation = TraceStartLocation + (TraversalInputCheck.TraceForwardDirection * TraversalInputCheck.TraceForwardDistance) + TraversalInputCheck.TraceEndOffset;
+	const FVector TraceStartLocation = ActorLocation + TraversalInputCheck.TraceOriginOffset;
+	const FVector TraceEndLocation = TraceStartLocation + (TraversalInputCheck.TraceForwardDirection * TraversalInputCheck.TraceForwardDistance) + TraversalInputCheck.TraceEndOffset;
 	
 	TArray<AActor*> ActorsToIgnore;
 	FHitResult HitResult;
@@ -114,186 +114,178 @@ void UZakaTraverseComponent::TryTraversalAction(FTraversalCheckInputs TraversalI
 		true
 	);
 	
-	FVector HasRoomCheck_FrontLedgeLocation;
-	FVector HasRoomCheck_BackLedgeLocation;
-	
-	if (HitResult.bBlockingHit)
+	if (!HitResult.bBlockingHit)
 	{
-		if (IZakaTraversableInterface* TraversableActor = Cast<IZakaTraversableInterface>(HitResult.GetActor()))
+		TraversalCheckFailed = true;
+		MontageSelectionFailed = false;
+		return;
+	}
+	
+	IZakaTraversableInterface* TraversableActor = Cast<IZakaTraversableInterface>(HitResult.GetActor());
+	if (!TraversableActor)
+	{
+		TraversalCheckFailed = true;
+		MontageSelectionFailed = false;
+		return;
+	}
+	
+	// Step 2.2: If a traversable level block was found, get the front and back ledge transforms from it (using its own internal function).
+	FTraversalCheckResult LocalTraversalCheckResult;
+	LocalTraversalCheckResult.HitComponent = HitResult.Component;
+	TraversableActor->GetLedgeTransforms(HitResult.ImpactPoint, ActorLocation, LocalTraversalCheckResult);
+	
+	// Step 3.1 If the traversable level block has a valid front ledge, continue the function. If not, exit early.
+	if (!LocalTraversalCheckResult.bHasFrontLedge)
+	{
+		TraversalCheckFailed = true;
+		MontageSelectionFailed = false;
+		return;
+	}
+	
+	// Step 3.2: Perform a trace from the actors location up to the front ledge location to determine 
+	// if there is room for the actor to move up to it. If so, continue the function. If not, exit early.
+	const FVector HasRoomCheck_FrontLedgeLocation = LocalTraversalCheckResult.FrontLedgeLocation + 
+		LocalTraversalCheckResult.FrontLedgeNormal * (CapsuleRadius + 2.f) + 
+			FVector(0.f, 0.f, CapsuleHalfHeight + 2.f);
+	
+	FHitResult FrontLedgeHitResult;
+	UKismetSystemLibrary::CapsuleTraceSingle(
+		GetWorld(),
+		ActorLocation,
+		HasRoomCheck_FrontLedgeLocation,
+		CapsuleRadius,
+		CapsuleHalfHeight,
+		UEngineTypes::ConvertToTraceType(ECC_Visibility),
+		false,
+		ActorsToIgnore,
+		EDrawDebugTrace::None,
+		FrontLedgeHitResult,
+		true
+	);
+	
+	if (FrontLedgeHitResult.bBlockingHit || FrontLedgeHitResult.bStartPenetrating)
+	{
+		LocalTraversalCheckResult.bHasFrontLedge = false;
+		TraversalCheckFailed = true;
+		MontageSelectionFailed = false;
+		return;
+	}
+	
+	// Step 3.3: save the height of the obstacle using the delta between the actor and front ledge transform.
+	FVector AdjustedActorLocation = ActorLocation;
+	AdjustedActorLocation.Z -= CapsuleHalfHeight;
+	
+	AdjustedActorLocation -= LocalTraversalCheckResult.FrontLedgeLocation;
+	LocalTraversalCheckResult.ObstacleHeight = FMath::Abs(AdjustedActorLocation.Z);
+	
+	// Step 3.4: Perform a trace across the top of the obstacle from the front ledge to the back ledge to see if theres room for the actor to move across it.
+	const FVector HasRoomCheck_BackLedgeLocation = LocalTraversalCheckResult.BackLedgeLocation + 
+		LocalTraversalCheckResult.BackLedgeNormal * (CapsuleRadius + 2.f) + 
+			FVector(0.f, 0.f, CapsuleHalfHeight + 2.f);
+	
+	FHitResult BackLedgeHitResult;
+	const bool BackLedgeTraceResult = UKismetSystemLibrary::CapsuleTraceSingle(
+		GetWorld(),
+		HasRoomCheck_FrontLedgeLocation,
+		HasRoomCheck_BackLedgeLocation,
+		CapsuleRadius,
+		CapsuleHalfHeight,
+		UEngineTypes::ConvertToTraceType(ECC_Visibility),
+		false,
+		ActorsToIgnore,
+		EDrawDebugTrace::None,
+		BackLedgeHitResult,
+		true
+	);
+	
+	if (!BackLedgeTraceResult)
+	{
+		// Step 3.5: If there is room, save the obstacle depth using the difference between the front and back ledge locations.
+		LocalTraversalCheckResult.ObstacleDepth = (LocalTraversalCheckResult.FrontLedgeLocation - LocalTraversalCheckResult.BackLedgeLocation).Size2D();
+		
+		// Step 3.6: Trace downward from the back ledge location (using the height of the obstacle for the distance) to find the floor. 
+		// If there is a floor, save its location and the back ledges height (using the distance between the back ledge and the floor). 
+		// If no floor was found, invalidate the back floor.
+		const FVector BackFloorEndLocation = LocalTraversalCheckResult.BackLedgeLocation + 
+			LocalTraversalCheckResult.BackLedgeNormal * (CapsuleRadius + 2.f) -
+				FVector(0.f, 0.f, 50.f);
+		
+		FHitResult BackLedgeLocationHitResult;
+		UKismetSystemLibrary::CapsuleTraceSingle(
+			GetWorld(),
+			HasRoomCheck_BackLedgeLocation,
+			BackFloorEndLocation,
+			CapsuleRadius,
+			CapsuleHalfHeight,
+			UEngineTypes::ConvertToTraceType(ECC_Visibility),
+			false,
+			ActorsToIgnore,
+			EDrawDebugTrace::None,
+			BackLedgeLocationHitResult,
+			true
+		);
+		
+		if (BackLedgeLocationHitResult.bBlockingHit)
 		{
-			// Step 2.2: If a traversable level block was found, get the front and back ledge transforms from it (using its own internal function).
-			FTraversalCheckResult LocalTraversalCheckResult;
-			LocalTraversalCheckResult.HitComponent = HitResult.Component;
-			TraversableActor->GetLedgeTransforms(HitResult.ImpactPoint, ActorLocation, LocalTraversalCheckResult);
-			
-			// Step 3.1 If the traversable level block has a valid front ledge, continue the function. If not, exit early.
-			if (LocalTraversalCheckResult.bHasFrontLedge)
-			{
-				// Step 3.2: Perform a trace from the actors location up to the front ledge location to determine 
-				// if there is room for the actor to move up to it. If so, continue the function. If not, exit early.
-				HasRoomCheck_FrontLedgeLocation = LocalTraversalCheckResult.FrontLedgeLocation + 
-					LocalTraversalCheckResult.FrontLedgeNormal * (CapsuleRadius + 2.f) + 
-						FVector(0.f, 0.f, CapsuleHalfHeight + 2.f);
-				
-				FHitResult FrontLedgeHitResult;
-				UKismetSystemLibrary::CapsuleTraceSingle(
-					GetWorld(),
-					ActorLocation,
-					HasRoomCheck_FrontLedgeLocation,
-					CapsuleRadius,
-					CapsuleHalfHeight,
-					UEngineTypes::ConvertToTraceType(ECC_Visibility),
-					false,
-					ActorsToIgnore,
-					EDrawDebugTrace::None,
-					FrontLedgeHitResult,
-					true
-				);
-				
-				if (!FrontLedgeHitResult.bBlockingHit && !FrontLedgeHitResult.bStartPenetrating)
-				{
-					// Step 3.3: save the height of the obstacle using the delta between the actor and front ledge transform.
-					FVector AdjustedActorLocation = ActorLocation;
-					AdjustedActorLocation.Z -= CapsuleHalfHeight;
-					
-					AdjustedActorLocation -= LocalTraversalCheckResult.FrontLedgeLocation;
-					LocalTraversalCheckResult.ObstacleHeight = FMath::Abs(AdjustedActorLocation.Z);
-					
-					// Step 3.4: Perform a trace across the top of the obstacle from the front ledge to the back ledge to see if theres room for the actor to move across it.
-					HasRoomCheck_BackLedgeLocation = LocalTraversalCheckResult.BackLedgeLocation + 
-					LocalTraversalCheckResult.BackLedgeNormal * (CapsuleRadius + 2.f) + 
-						FVector(0.f, 0.f, CapsuleHalfHeight + 2.f);
-					
-					FHitResult BackLedgeHitResult;
-					bool BackLedgeTraceResult = UKismetSystemLibrary::CapsuleTraceSingle(
-						GetWorld(),
-						HasRoomCheck_FrontLedgeLocation,
-						HasRoomCheck_BackLedgeLocation,
-						CapsuleRadius,
-						CapsuleHalfHeight,
-						UEngineTypes::ConvertToTraceType(ECC_Visibility),
-						false,
-						ActorsToIgnore,
-						EDrawDebugTrace::None,
-						BackLedgeHitResult,
-						true
-					);
-					
-					if (!BackLedgeTraceResult)
-					{
-						// Step 3.5: If there is room, save the obstacle depth using the difference between the front and back ledge locations.
-						LocalTraversalCheckResult.ObstacleDepth = (LocalTraversalCheckResult.FrontLedgeLocation - LocalTraversalCheckResult.BackLedgeLocation).Size2D();
-						
-						// Step 3.6: Trace downward from the back ledge location (using the height of the obstacle for the distance) to find the floor. 
-						// If there is a floor, save its location and the back ledges height (using the distance between the back ledge and the floor). 
-						// If no floor was found, invalidate the back floor.
-						FVector BackFloorEndLocation = LocalTraversalCheckResult.BackLedgeLocation + 
-							LocalTraversalCheckResult.BackLedgeNormal * (CapsuleRadius + 2.f) -
-								FVector(0.f, 0.f, 50.f);
-						
-						FHitResult BackLedgeLocationHitResult;
-						UKismetSystemLibrary::CapsuleTraceSingle(
-							GetWorld(),
-							HasRoomCheck_BackLedgeLocation,
-							BackFloorEndLocation,
-							CapsuleRadius,
-							CapsuleHalfHeight,
-							UEngineTypes::ConvertToTraceType(ECC_Visibility),
-							false,
-							ActorsToIgnore,
-							EDrawDebugTrace::None,
-							BackLedgeLocationHitResult,
-							true
-						);
-						
-						if (BackLedgeLocationHitResult.bBlockingHit)
-						{
-							LocalTraversalCheckResult.bHasBackFloor = true;
-							LocalTraversalCheckResult.BackFloorLocation = BackLedgeLocationHitResult.ImpactPoint;
-							LocalTraversalCheckResult.BackLedgeHeight = FMath::Abs((BackLedgeLocationHitResult.ImpactPoint - LocalTraversalCheckResult.BackLedgeLocation).Z);
-						}
-						else
-						{
-							LocalTraversalCheckResult.bHasBackFloor = false;
-						}
-					}
-					else
-					{
-						// Step 3.5: If there is not room, save the obstacle depth using the difference between the front ledge and the trace impact point, and invalidate the back ledge.	
-						LocalTraversalCheckResult.ObstacleDepth = 
-							(BackLedgeHitResult.ImpactPoint - LocalTraversalCheckResult.FrontLedgeLocation).Size2D();
-						LocalTraversalCheckResult.bHasBackLedge = false;
-					}
-				}
-				else
-				{
-					LocalTraversalCheckResult.bHasFrontLedge = false;
-					TraversalCheckFailed = true;
-					MontageSelectionFailed = false;
-					return;
-				}
-			}
-			else
-			{
-				TraversalCheckFailed = true;
-				MontageSelectionFailed = false;
-				return;
-			}
-			
-			// Step 4.1: Send the front ledge location to the Anim BP using an interface. 
-			// This transform will be used for a custom channel within the following Motion Matching search.
-			IZakaAnimInterface* ZakaAnim =  CastChecked<IZakaAnimInterface>(CharacterProperties.Mesh->GetAnimInstance());
-			
-			FTransform InteractionTransform(FRotationMatrix::MakeFromZ(LocalTraversalCheckResult.FrontLedgeNormal).Rotator());
-			InteractionTransform.SetLocation(LocalTraversalCheckResult.FrontLedgeLocation);
-			InteractionTransform.SetScale3D(FVector(1.f, 1.f, 1.f));
-			ZakaAnim->SetInteractionTransform(InteractionTransform);
-			
-			// Step 4.2: Evaluate a chooser with a PoseMatch Column to select the best montages that match the conditions of the traversal check (Inside the Chooser, the Posematch Column is at the far right).
-			// The chooser outputs the best montage with the right entry frame (start time) based on the distance to the ledge, and the current characters pose(through anim instance). The Treversal Check struct is updated with this data and will be used to play the montage through the PerformTraversalAction fucntion in Step: 5.5.
-			FTraversalChooserInputs ChooserInputs;
-			ChooserInputs.ActionType = LocalTraversalCheckResult.ActionType;
-			ChooserInputs.bHasFrontLedge = LocalTraversalCheckResult.bHasFrontLedge;
-			ChooserInputs.bHasBackLedge = LocalTraversalCheckResult.bHasBackLedge;
-			ChooserInputs.bHasBackFloor = LocalTraversalCheckResult.bHasBackFloor;
-			ChooserInputs.ObstacleHeight = LocalTraversalCheckResult.ObstacleHeight;
-			ChooserInputs.ObstacleDepth = LocalTraversalCheckResult.ObstacleDepth;
-			ChooserInputs.BackLedgeHeight = LocalTraversalCheckResult.BackLedgeHeight;
-			ChooserInputs.DistanceToLedge = FVector::Distance(LocalTraversalCheckResult.FrontLedgeLocation, CharacterProperties.Mesh->GetComponentLocation());
-			ChooserInputs.MovementMode = CharacterProperties.MovementMode;
-			ChooserInputs.Gait = CharacterProperties.Gait;
-			ChooserInputs.Speed = CharacterProperties.Speed;
-			ChooserInputs.PoseHistoryRef = ZakaAnim->GetPoseHistory();
-			
-			FTraversalChooserOutputs ChooserOutputs;
-			
-			UAnimMontage* ChooserMontage = EvaluateChooserForTraversal(CharacterProperties.Mesh->GetAnimInstance(), ChooserInputs, ChooserOutputs);
-			
-			LocalTraversalCheckResult.ActionType = ChooserOutputs.ActionType;
-			LocalTraversalCheckResult.ChosenMontage = ChooserMontage;
-			LocalTraversalCheckResult.StartTime = ChooserOutputs.MontageStartTime;
-			LocalTraversalCheckResult.PlayRate = 1.f;
-			
-			// Step 5.1: Continue if there is a valid action type. If none of the conditions were met, no action can be performed, therefore exit the function.
-			if (LocalTraversalCheckResult.ActionType != ETraversalActionType::None)
-			{
-				TraversalCheckResult = LocalTraversalCheckResult;
-				PerformTraversalAction();
-				Server_PerformTraversalAction(TraversalCheckResult);
-				TraversalCheckFailed = false;
-				MontageSelectionFailed = false;
-			}
-			else
-			{
-				TraversalCheckFailed = true;
-				MontageSelectionFailed = false;
-			}
+			LocalTraversalCheckResult.bHasBackFloor = true;
+			LocalTraversalCheckResult.BackFloorLocation = BackLedgeLocationHitResult.ImpactPoint;
+			LocalTraversalCheckResult.BackLedgeHeight = FMath::Abs((BackLedgeLocationHitResult.ImpactPoint - LocalTraversalCheckResult.BackLedgeLocation).Z);
 		}
 		else
 		{
-			TraversalCheckFailed = true;
-			MontageSelectionFailed = false;
+			LocalTraversalCheckResult.bHasBackFloor = false;
 		}
+	}
+	else
+	{
+		// Step 3.5: If there is not room, save the obstacle depth using the difference between the front ledge and the trace impact point, and invalidate the back ledge.	
+		LocalTraversalCheckResult.ObstacleDepth = 
+			(BackLedgeHitResult.ImpactPoint - LocalTraversalCheckResult.FrontLedgeLocation).Size2D();
+		LocalTraversalCheckResult.bHasBackLedge = false;
+	}
+	
+	// Step 4.1: Send the front ledge location to the Anim BP using an interface. 
+	// This transform will be used for a custom channel within the following Motion Matching search.
+	IZakaAnimInterface* ZakaAnim =  CastChecked<IZakaAnimInterface>(CharacterProperties.Mesh->GetAnimInstance());
+	
+	FTransform InteractionTransform(FRotationMatrix::MakeFromZ(LocalTraversalCheckResult.FrontLedgeNormal).Rotator());
+	InteractionTransform.SetLocation(LocalTraversalCheckResult.FrontLedgeLocation);
+	InteractionTransform.SetScale3D(FVector(1.f, 1.f, 1.f));
+	ZakaAnim->SetInteractionTransform(InteractionTransform);
+	
+	// Step 4.2: Evaluate a chooser with a PoseMatch Column to select the best montages that match the conditions of the traversal check (Inside the Chooser, the Posematch Column is at the far right).
+	// The chooser outputs the best montage with the right entry frame (start time) based on the distance to the ledge, and the current characters pose(through anim instance). The Treversal Check struct is updated with this data and will be used to play the montage through the PerformTraversalAction fucntion in Step: 5.5.
+	FTraversalChooserInputs ChooserInputs;
+	ChooserInputs.ActionType = LocalTraversalCheckResult.ActionType;
+	ChooserInputs.bHasFrontLedge = LocalTraversalCheckResult.bHasFrontLedge;
+	ChooserInputs.bHasBackLedge = LocalTraversalCheckResult.bHasBackLedge;
+	ChooserInputs.bHasBackFloor = LocalTraversalCheckResult.bHasBackFloor;
+	ChooserInputs.ObstacleHeight = LocalTraversalCheckResult.ObstacleHeight;
+	ChooserInputs.ObstacleDepth = LocalTraversalCheckResult.ObstacleDepth;
+	ChooserInputs.BackLedgeHeight = LocalTraversalCheckResult.BackLedgeHeight;
+	ChooserInputs.DistanceToLedge = FVector::Distance(LocalTraversalCheckResult.FrontLedgeLocation, CharacterProperties.Mesh->GetComponentLocation());
+	ChooserInputs.MovementMode = CharacterProperties.MovementMode;
+	ChooserInputs.Gait = CharacterProperties.Gait;
+	ChooserInputs.Speed = CharacterProperties.Speed;
+	ChooserInputs.PoseHistoryRef = ZakaAnim->GetPoseHistory();
+	
+	FTraversalChooserOutputs ChooserOutputs;
+	
+	UAnimMontage* ChooserMontage = EvaluateChooserForTraversal(CharacterProperties.Mesh->GetAnimInstance(), ChooserInputs, ChooserOutputs);
+	
+	LocalTraversalCheckResult.ActionType = ChooserOutputs.ActionType;
+	LocalTraversalCheckResult.ChosenMontage = ChooserMontage;
+	LocalTraversalCheckResult.StartTime = ChooserOutputs.MontageStartTime;
+	LocalTraversalCheckResult.PlayRate = 1.f;
+	
+	// Step 5.1: Continue if there is a valid action type. If none of the conditions were met, no action can be performed, therefore exit the function.
+	if (LocalTraversalCheckResult.ActionType != ETraversalActionType::None)
+	{
+		TraversalCheckResult = LocalTraversalCheckResult;
+		PerformTraversalAction();
+		Server_PerformTraversalAction(TraversalCheckResult);
+		TraversalCheckFailed = false;
+		MontageSelectionFailed = false;
 	}
 	else
 	{
