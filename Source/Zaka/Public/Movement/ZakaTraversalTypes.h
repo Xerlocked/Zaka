@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "ZakaMovementTypes.h"
+#include "PoseSearch/PoseSearchHistory.h"
 #include "ZakaTraversalTypes.generated.h"
 
 class UMotionWarpingComponent;
@@ -68,7 +69,7 @@ struct FTraversalCheckResult
 	float BackLedgeHeight = 0.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
-	TObjectPtr<UPrimitiveComponent> HitComponent = nullptr;
+	TWeakObjectPtr<UPrimitiveComponent> HitComponent = nullptr;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
 	TObjectPtr<UAnimMontage> ChosenMontage = nullptr;
@@ -80,7 +81,87 @@ struct FTraversalCheckResult
 	float PlayRate = 1.0f;
 };
 
+USTRUCT(BlueprintType)
+struct FTraversalCheckInputs
+{
+	GENERATED_BODY()
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
+	FVector TraceForwardDirection = FVector::ZeroVector;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
+	float TraceForwardDistance = 0.0f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
+	FVector TraceOriginOffset = FVector::ZeroVector;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
+	FVector TraceEndOffset = FVector::ZeroVector;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
+	float TraceRadius = 0.0f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
+	float TraceHalfHeight = 0.0f;
+};
 
+USTRUCT(BlueprintType)
+struct FTraversalChooserInputs
+{
+	GENERATED_BODY()
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
+	ETraversalActionType ActionType = ETraversalActionType::None;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
+	bool bHasFrontLedge = false;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
+	bool bHasBackLedge = false;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
+	bool bHasBackFloor = false;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
+	float ObstacleHeight = 0.0f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
+	float ObstacleDepth = 0.0f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
+	float BackLedgeHeight = 0.0f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
+	float DistanceToLedge = 0.0f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
+	TEnumAsByte<EMovementMode> MovementMode = MOVE_Walking;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
+	EGait Gait = EGait::None;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
+	float Speed = 0.0f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
+	FPoseHistoryReference PoseHistoryRef;
+};
+
+USTRUCT(BlueprintType)
+struct FTraversalChooserOutputs
+{
+	GENERATED_BODY()
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
+	ETraversalActionType ActionType = ETraversalActionType::None;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
+	float MontageStartTime = 0.0f;
+};
+
+/**
+ * Result structure for CharacterProperties
+ */
 USTRUCT(BlueprintType)
 struct FCharacterPropertiesForTraversal
 {
@@ -96,7 +177,7 @@ struct FCharacterPropertiesForTraversal
 	TObjectPtr<UMotionWarpingComponent> MotionWarping = nullptr;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
-	EMoverMovementMode MovementMode = EMoverMovementMode::OnGround;
+	TEnumAsByte<EMovementMode> MovementMode = MOVE_Walking;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
 	EGait Gait = EGait::None;

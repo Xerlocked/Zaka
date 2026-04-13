@@ -8,6 +8,7 @@
 #include "ZakaTraverseComponent.generated.h"
 
 
+class UChooserTable;
 class UCharacterMoverComponent;
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
@@ -20,12 +21,18 @@ public:
 	
 	virtual void BeginPlay() override;
 	
+	UFUNCTION(Server, Reliable)
+	void Server_PerformTraversalAction(const FTraversalCheckResult& InResult);
+	
+	UFUNCTION(NetMulticast, Reliable)
+	void Multicast_PerformTraversalAction(const FTraversalCheckResult& InResult);
+	
 protected:
 	UFUNCTION(BlueprintCallable, Category = "TraverseComponent|Function")
 	void PerformTraversalAction();
 	
 	UFUNCTION(BlueprintCallable, Category = "TraverseComponent|Function")
-	void TryTraversalAction(float TraversalInputCheck, bool& TraversalCheckFailed, bool& MontageSelectionFailed);
+	void TryTraversalAction(FTraversalCheckInputs TraversalInputCheck, bool& TraversalCheckFailed, bool& MontageSelectionFailed);
 
 	/**
 	 * In order for the actor to move to the exact points on the obstacle, 
@@ -40,6 +47,9 @@ protected:
 	
 	UFUNCTION(BlueprintCallable, Category = "TraverseComponent|Function")
 	void SetReplicationBehavior(bool bClientAuthoritative);
+	
+	UFUNCTION(BlueprintImplementableEvent, Category = "TraverseComponent|Function")
+	UAnimMontage* EvaluateChooserForTraversal(UAnimInstance* AnimInstance, FTraversalChooserInputs ChooserInputs, FTraversalChooserOutputs& ChooserOutputs);
 
 private:
 	UFUNCTION()
@@ -52,6 +62,10 @@ private:
 	void OnInterruptedMontage(FName NotifyName);
 	
 	void FinishTraversal();
+	
+protected:
+	UPROPERTY(EditAnywhere, Category = "Traverse")
+	TObjectPtr<UChooserTable> TraversalChooserTable;
 	
 private:
 	UPROPERTY(VisibleAnywhere, Category = "Componenet")

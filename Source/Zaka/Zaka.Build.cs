@@ -8,7 +8,7 @@ public class Zaka : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 	
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "Mover", "MotionWarping", "AnimationWarpingRuntime" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "Mover", "MotionWarping", "AnimationWarpingRuntime", "PoseSearch", "Chooser" });
 
 		PrivateDependencyModuleNames.AddRange(new string[] {  });
 
