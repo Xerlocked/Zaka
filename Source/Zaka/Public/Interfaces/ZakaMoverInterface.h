@@ -26,6 +26,5 @@ class ZAKA_API IZakaMoverInterface
 
 public:
 	/** 해당 객체의 MoverComponent를 반환합니다. */
-	UFUNCTION(BlueprintCallable, Category = "Mover")
-	virtual UCharacterMoverComponent* GetMoverComponent() const = 0;
+	virtual UCharacterMoverComponent* GetMover() const = 0;
 };

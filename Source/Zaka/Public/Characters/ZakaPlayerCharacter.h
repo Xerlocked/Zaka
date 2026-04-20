@@ -3,11 +3,15 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "MoverDataModelTypes.h"
+#include "MoverSimulationTypes.h"
 #include "Characters/ZakaBasePawn.h"
 #include "Interfaces/ZakaMoverInterface.h"
 #include "Interfaces/ZakaPawnInterface.h"
+#include "Movement/ZakaInputTypes.h"
 #include "ZakaPlayerCharacter.generated.h"
 
+class UZakaTraverseComponent;
 class USpringArmComponent;
 class UCameraComponent;
 class UInputMappingContext;
@@ -28,19 +32,33 @@ class ZAKA_API AZakaPlayerCharacter : public AZakaBasePawn, public IZakaPawnInte
 
 public:
 	AZakaPlayerCharacter();
-	
+
+
 	virtual void BeginPlay() override;
+	
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	
+	UFUNCTION()
+	void OnMovementModeChanged(const FName& PreviousMovementModeName, const FName& NewMovementModeName);
+	
+	UFUNCTION()
+	void OnPreSimulateTick(const FMoverTimeStep& TimeStep, const FMoverInputCmdContext& InputCmd);
 	
 	UFUNCTION(BlueprintCallable, Category = "Input")
 	void SetupInput();
 	
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "Mover")
+	EMoverMovementMode GetCurrentMovementMode() const;
+
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "Traversal")
+	FTraversalCheckInputs GetTraversalCheckInputs() const;
 
 	// ~~ Begin IZakaPawnInterface Implementation ~~
 	virtual FCharacterPropertiesForTraversal GetPropertiesForTraversal() const override;
 	// ~~ End IZakaPawnInterface Implementation ~~
 	
 	// ~~ Begin IZakaMoverInterface Implementation ~~
-	virtual UCharacterMoverComponent* GetMoverComponent() const override;
+	virtual UCharacterMoverComponent* GetMover() const override;
 	// ~~ End IZakaMoverInterface Implementation ~~
 	
 protected:
@@ -64,12 +82,30 @@ protected:
 	FVector2D CachedMoveInput;
 
 	/** 점프 입력 */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Input")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input")
 	bool bIsJumpPressed;
 	
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Mover")
-	TObjectPtr<UCharacterMoverComponent> MoverComponent;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UCharacterMoverComponent> Mover;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input")
+	FPlayerInputState PlayerInputState;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mover")
+	TMap<FName, EMoverMovementMode> MovementModeMap;
+	
+	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly, Category = "Mover")
+	FCharacterDefaultInputs MoverDefaultInputsPreSim;
+	
+	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly, Category = "Mover")
+	FCharacterDefaultInputs MoverDefaultInputsPostSim;
+	
+	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly, Category = "Mover")
+	FMoverCustomInputs MoverCustomInputsPreSim;
+	
+	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly, Category = "Mover")
+	FMoverCustomInputs MoverCustomInputsPostSim;
+	
 private:
 	// --- Camera Defaults ---
 	static constexpr float DefaultArmLength = 400.0f;

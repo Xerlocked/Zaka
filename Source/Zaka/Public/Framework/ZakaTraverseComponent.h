@@ -11,7 +11,7 @@
 class UChooserTable;
 class UCharacterMoverComponent;
 
-UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
+UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), Blueprintable)
 class ZAKA_API UZakaTraverseComponent : public UActorComponent
 {
 	GENERATED_BODY()
@@ -20,6 +20,9 @@ public:
 	UZakaTraverseComponent();
 	
 	virtual void BeginPlay() override;
+	
+	UFUNCTION(BlueprintPure, Category = "TraverseComponent|Function")
+	bool GetDoingTraversalAction();
 	
 	UFUNCTION(Server, Reliable)
 	void Server_PerformTraversalAction(const FTraversalCheckResult& InResult);

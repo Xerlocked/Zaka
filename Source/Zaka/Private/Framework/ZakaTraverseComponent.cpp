@@ -37,12 +37,17 @@ void UZakaTraverseComponent::BeginPlay()
 	
 	if (IZakaMoverInterface* MoverInterface = Cast<IZakaMoverInterface>(GetOwner()))
 	{
-		Mover = MoverInterface->GetMoverComponent();
+		Mover = MoverInterface->GetMover();
 	}
 	else
 	{
 		ZAKA_WARNING("Owner does not implement IZakaMoverInterface. TraverseComponent will not function properly.");
 	}
+}
+
+bool UZakaTraverseComponent::GetDoingTraversalAction()
+{
+	return bDoingTraversalAction;
 }
 
 void UZakaTraverseComponent::Server_PerformTraversalAction_Implementation(const FTraversalCheckResult& InResult)

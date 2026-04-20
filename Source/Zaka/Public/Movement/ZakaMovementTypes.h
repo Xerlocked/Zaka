@@ -25,3 +25,22 @@ enum class EMoverMovementMode : uint8
 	Sliding,
 	Traversing
 };
+
+UENUM(BlueprintType)
+enum class EMovementDirection : uint8
+{
+	F,
+	B,
+	LL,
+	LR,
+	RL,
+	RR
+};
+
+UENUM(BlueprintType)
+enum class ERotationMode : uint8
+{
+	OrientToMovement,
+	Strafe,
+	Aim
+};
