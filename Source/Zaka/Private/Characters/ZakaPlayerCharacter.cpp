@@ -1,13 +1,15 @@
 // Copyright Zaka Project. All Rights Reserved.
 
 #include "Characters/ZakaPlayerCharacter.h"
+
 #include "EnhancedInputSubsystems.h"
+#include "MotionWarpingComponent.h"
 #include "Camera/CameraComponent.h"
 #include "DefaultMovementSet/CharacterMoverComponent.h"
 #include "Framework/ZakaTraverseComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 
-AZakaPlayerCharacter::AZakaPlayerCharacter() : CachedMoveInput(FVector2D::ZeroVector) , bIsJumpPressed(false)
+AZakaPlayerCharacter::AZakaPlayerCharacter()
 {
 	// 카메라가 컨트롤러 회전을 직접 따라가지 않도록 설정
 	bUseControllerRotationPitch = false;
@@ -28,7 +30,38 @@ AZakaPlayerCharacter::AZakaPlayerCharacter() : CachedMoveInput(FVector2D::ZeroVe
 	
 	// Mover
 	Mover = CreateDefaultSubobject<UCharacterMoverComponent>(TEXT("Mover"));
+	
+	// MotionWarp
+	MotionWarpingComponent = CreateDefaultSubobject<UMotionWarpingComponent>(TEXT("MotionWarpingComponent"));
 }
+
+void AZakaPlayerCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	
+	Mover->OnMovementModeChanged.AddDynamic(this, &AZakaPlayerCharacter::OnMovementModeChanged);
+	Mover->OnPreSimulationTick.AddDynamic(this, &AZakaPlayerCharacter::OnPreSimulateTick);
+	
+	MeshComponent->AddTickPrerequisiteComponent(Mover);
+	MeshComponent->AddTickPrerequisiteActor(this);
+	
+	MoverDefaultInputsPreSim.OrientationIntent = GetActorForwardVector();
+}
+
+void AZakaPlayerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	Super::EndPlay(EndPlayReason);
+	
+	Mover->OnMovementModeChanged.RemoveAll(this);
+}
+
+void AZakaPlayerCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	
+	CacheInputsFromMover();
+}
+
 
 void AZakaPlayerCharacter::SetupInput()
 {
@@ -99,41 +132,25 @@ FTraversalCheckInputs AZakaPlayerCharacter::GetTraversalCheckInputs() const
 	return Inputs;
 }
 
-void AZakaPlayerCharacter::BeginPlay()
-{
-	Super::BeginPlay();
-	
-	Mover->OnMovementModeChanged.AddDynamic(this, &AZakaPlayerCharacter::OnMovementModeChanged);
-	Mover->OnPreSimulationTick.AddDynamic(this, &AZakaPlayerCharacter::OnPreSimulateTick);
-	
-	MeshComponent->AddTickPrerequisiteComponent(Mover);
-	MeshComponent->AddTickPrerequisiteActor(this);
-	
-	MoverDefaultInputsPreSim.OrientationIntent = GetActorForwardVector();
-}
 
-void AZakaPlayerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
-{
-	Super::EndPlay(EndPlayReason);
-	
-	Mover->OnMovementModeChanged.RemoveAll(this);
-}
 
 void AZakaPlayerCharacter::OnMovementModeChanged(const FName& PreviousMovementModeName, const FName& NewMovementModeName)
 {
-	const EMoverMovementMode PreviousMode = *MovementModeMap.Find(PreviousMovementModeName);
-	const EMoverMovementMode NewMode = *MovementModeMap.Find(NewMovementModeName);
+	EMoverMovementMode* PreviousModePtr = MovementModeMap.Find(PreviousMovementModeName);
+	EMoverMovementMode* NewModePtr = MovementModeMap.Find(NewMovementModeName);
 
-	switch (NewMode)
+	if (NewModePtr)
 	{
+		switch (*NewModePtr)
+		{
 		case EMoverMovementMode::OnGround:
-		break;
+			break;
 		
 		case EMoverMovementMode::Sliding:
-		break;
+			break;
 		
 		case EMoverMovementMode::Traversing:
-		break;
+			break;
 		
 		case EMoverMovementMode::InAir:
 			if (Mover->IsCrouching())
@@ -141,26 +158,30 @@ void AZakaPlayerCharacter::OnMovementModeChanged(const FName& PreviousMovementMo
 				PlayerInputState.bWantsToCrouch = false;
 				Mover->UnCrouch();
 			}
-		break;
+			break;
+		}
 	}
-
-	switch (PreviousMode)
+	
+	if (PreviousModePtr)
 	{
+		switch (*PreviousModePtr)
+		{
 		case EMoverMovementMode::OnGround:
-		break;
+			break;
 		
 		case EMoverMovementMode::Sliding:
 			if (PlayerInputState.bWantsToSprint)
 			{
 				PlayerInputState.bWantsToCrouch = false;
 			}
-		break;
+			break;
 		
 		case EMoverMovementMode::Traversing:
-		break;
+			break;
 		
 		case EMoverMovementMode::InAir:
-		break;
+			break;
+		}
 	}
 }
 
@@ -179,12 +200,65 @@ void AZakaPlayerCharacter::OnPreSimulateTick(const FMoverTimeStep& TimeStep, con
 	}
 }
 
-FCharacterPropertiesForTraversal AZakaPlayerCharacter::GetPropertiesForTraversal() const
+void AZakaPlayerCharacter::GetPropertiesForTraversal(FCharacterPropertiesForTraversal& OutProperty) const
 {
-	return FCharacterPropertiesForTraversal();
+	OutProperty.Capsule = CapsuleComponent;
+	OutProperty.Mesh = MeshComponent;
+	OutProperty.MotionWarping = MotionWarpingComponent;
+	OutProperty.MovementMode = GetCurrentMovementMode();
+	OutProperty.Gait = MoverCustomInputsPostSim.Gait;
+	OutProperty.Speed = Mover->GetVelocity().Size2D();
 }
 
 UCharacterMoverComponent* AZakaPlayerCharacter::GetMover() const
 {
 	return Mover;
+}
+
+void AZakaPlayerCharacter::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputCmdContext& InputCmdResult)
+{
+	// This row sets various members of both the Character Default Inputs struct 
+	// (provided by Mover and used in many default movement modes) and the MoverCustomInputs struct,
+	// which is a User Defined Struct made for this project. 
+	// Since some inputs are set using the value of other inputs, the order they are set in matters.
+	
+	// Set the Direction Input using the player or AI controller's desired movement direction.
+	MoverDefaultInputsPreSim.SetMoveInput(EMoveInputType::DirectionalIntent, Execute_GetMoveInput(this));
+	
+	// Set the Aiming Rotation and jump input state.
+	MoverDefaultInputsPreSim.ControlRotation = Execute_GetAimingRotation(this);
+	MoverDefaultInputsPreSim.bIsJumpJustPressed = bIsJumpPressed;
+	
+	// Set the Rotation Mode, which describes the overall behavior of rotation.
+	MoverCustomInputsPreSim.RotationMode = Execute_GetRotationMode(this);
+	
+	// Set the Orientation Intent, which is based on the Rotation Mode and the current movement mode
+	MoverDefaultInputsPreSim.OrientationIntent = Execute_GetOrientationIntent(this);
+	
+	// Set the Gait, which is also affected by the rotation mode, the control rotation rate 
+	// (used in BP_MovementMode_Walking to prevent under-rotation when turning the camera quickly while strafing), 
+	// and the players desired crouch state.
+	MoverCustomInputsPreSim.Gait = Execute_GetGait(this);
+	MoverCustomInputsPreSim.ControlRotationRate = ControlRotationRate;
+	MoverCustomInputsPreSim.WantsToCrouch = PlayerInputState.bWantsToCrouch;
+	
+	// Finally, set the Movement Direction and Rotation Offset, 
+	// which are responsible for handling robust rotational offsets during the strafe and aim rotation modes.
+	GetMovementDirectionAndOffset(MoverCustomInputsPreSim.MovementDirection, MoverCustomInputsPreSim.RotationOffset);
+	
+	// This row is where both the Character Default Inputs and MoverCustomInputs are 
+	// added to the input collection (cached as a local variable) before being added to the Mover Input Cmd Context.
+	InputCmdResult.InputCollection.AddDataByCopy(MoverDefaultInputsPreSim.Clone());
+	InputCmdResult.InputCollection.AddDataByCopy(MoverCustomInputsPreSim.Clone());
+}
+
+void AZakaPlayerCharacter::CacheInputsFromMover()
+{
+	MoverDefaultInputsPostSim = *Mover->GetLastInputCmd().InputCollection.FindDataByType<FCharacterDefaultInputs>();
+	MoverCustomInputsPostSim = *Mover->GetLastInputCmd().InputCollection.FindDataByType<FMoverCustomInputs>();
+}
+
+void AZakaPlayerCharacter::GetMovementDirectionAndOffset(EMovementDirection& OutDirection, float& OutOffset) const
+{
+	
 }

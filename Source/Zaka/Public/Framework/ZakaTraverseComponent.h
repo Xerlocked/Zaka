@@ -65,11 +65,7 @@ private:
 	void OnInterruptedMontage(FName NotifyName);
 	
 	void FinishTraversal();
-	
-protected:
-	UPROPERTY(EditAnywhere, Category = "Traverse")
-	TObjectPtr<UChooserTable> TraversalChooserTable;
-	
+
 private:
 	UPROPERTY(VisibleAnywhere, Category = "Componenet")
 	TObjectPtr<UCharacterMoverComponent> Mover;

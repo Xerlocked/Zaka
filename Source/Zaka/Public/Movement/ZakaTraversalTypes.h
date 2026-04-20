@@ -135,7 +135,7 @@ struct FTraversalChooserInputs
 	float DistanceToLedge = 0.0f;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
-	TEnumAsByte<EMovementMode> MovementMode = MOVE_Walking;
+	EMoverMovementMode MovementMode = EMoverMovementMode::OnGround;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
 	EGait Gait = EGait::None;
@@ -177,7 +177,7 @@ struct FCharacterPropertiesForTraversal
 	TObjectPtr<UMotionWarpingComponent> MotionWarping = nullptr;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
-	TEnumAsByte<EMovementMode> MovementMode = MOVE_Walking;
+	EMoverMovementMode MovementMode = EMoverMovementMode::OnGround;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Traversal")
 	EGait Gait = EGait::None;

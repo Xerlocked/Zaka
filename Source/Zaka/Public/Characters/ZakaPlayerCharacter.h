@@ -16,6 +16,7 @@ class USpringArmComponent;
 class UCameraComponent;
 class UInputMappingContext;
 class UInputAction;
+class UMotionWarpingComponent;
 struct FInputActionValue;
 
 /**
@@ -26,7 +27,7 @@ struct FInputActionValue;
  * ProduceInput에서 소비하기 위한 입력 캐시.
  */
 UCLASS()
-class ZAKA_API AZakaPlayerCharacter : public AZakaBasePawn, public IZakaPawnInterface, public IZakaMoverInterface
+class ZAKA_API AZakaPlayerCharacter : public AZakaBasePawn, public IZakaPawnInterface, public IZakaMoverInterface, public IMoverInputProducerInterface
 {
 	GENERATED_BODY()
 
@@ -38,6 +39,8 @@ public:
 	
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	
+	virtual void Tick(float DeltaSeconds) override;
+	
 	UFUNCTION()
 	void OnMovementModeChanged(const FName& PreviousMovementModeName, const FName& NewMovementModeName);
 	
@@ -47,19 +50,26 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Input")
 	void SetupInput();
 	
-	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "Mover")
+	UFUNCTION(BlueprintPure, Category = "Mover")
 	EMoverMovementMode GetCurrentMovementMode() const;
 
-	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "Traversal")
+	UFUNCTION(BlueprintPure, Category = "Traversal")
 	FTraversalCheckInputs GetTraversalCheckInputs() const;
 
 	// ~~ Begin IZakaPawnInterface Implementation ~~
-	virtual FCharacterPropertiesForTraversal GetPropertiesForTraversal() const override;
+	virtual void GetPropertiesForTraversal(FCharacterPropertiesForTraversal& OutProperty) const override;
 	// ~~ End IZakaPawnInterface Implementation ~~
 	
 	// ~~ Begin IZakaMoverInterface Implementation ~~
 	virtual UCharacterMoverComponent* GetMover() const override;
 	// ~~ End IZakaMoverInterface Implementation ~~
+	
+	virtual void ProduceInput_Implementation(int32 SimTimeMs, FMoverInputCmdContext& InputCmdResult) override;
+	
+private:
+	void CacheInputsFromMover();
+	
+	void GetMovementDirectionAndOffset(EMovementDirection& OutDirection, float& OutOffset) const;
 	
 protected:
 	// --- Camera ---
@@ -77,16 +87,11 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputMappingContext> DefaultMappingContext;
 
-	// --- Cached Input State ---
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Input")
-	FVector2D CachedMoveInput;
-
-	/** 점프 입력 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input")
-	bool bIsJumpPressed;
-	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UCharacterMoverComponent> Mover;
+	
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UMotionWarpingComponent> MotionWarpingComponent;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input")
 	FPlayerInputState PlayerInputState;
@@ -105,6 +110,13 @@ protected:
 	
 	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly, Category = "Mover")
 	FMoverCustomInputs MoverCustomInputsPostSim;
+	
+	/** 점프 입력 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input")
+	bool bIsJumpPressed = false;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input")
+	float ControlRotationRate;
 	
 private:
 	// --- Camera Defaults ---

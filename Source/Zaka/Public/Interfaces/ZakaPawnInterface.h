@@ -26,5 +26,20 @@ class ZAKA_API IZakaPawnInterface
 
 	// Add interface functions to this class. This is the class that will be inherited to implement this interface.
 public:
-	virtual FCharacterPropertiesForTraversal GetPropertiesForTraversal() const = 0;
+	virtual void GetPropertiesForTraversal(FCharacterPropertiesForTraversal& OutProperty) const = 0;
+	
+	UFUNCTION(BlueprintCallable, BlueprintImplementableEvent)
+	FVector GetMoveInput();
+	
+	UFUNCTION(BlueprintCallable, BlueprintImplementableEvent)
+	FRotator GetAimingRotation();
+	
+	UFUNCTION(BlueprintCallable, BlueprintImplementableEvent)
+	ERotationMode GetRotationMode();
+	
+	UFUNCTION(BlueprintCallable, BlueprintImplementableEvent)
+	FVector GetOrientationIntent();
+	
+	UFUNCTION(BlueprintCallable, BlueprintImplementableEvent)
+	EGait GetGait();
 };

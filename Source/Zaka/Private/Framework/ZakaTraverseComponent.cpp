@@ -28,7 +28,7 @@ void UZakaTraverseComponent::BeginPlay()
 	
 	if (IZakaPawnInterface* PawnInterface = Cast<IZakaPawnInterface>(GetOwner()))
 	{
-		CharacterProperties = PawnInterface->GetPropertiesForTraversal();
+		 PawnInterface->GetPropertiesForTraversal(CharacterProperties);
 	}
 	else
 	{
@@ -92,7 +92,7 @@ void UZakaTraverseComponent::TryTraversalAction(FTraversalCheckInputs TraversalI
 	// Step 1: Cache some important values for use later in the function.
 	if (IZakaPawnInterface* PawnInterface = Cast<IZakaPawnInterface>(GetOwner()))
 	{
-		CharacterProperties = PawnInterface->GetPropertiesForTraversal();
+		PawnInterface->GetPropertiesForTraversal(CharacterProperties);
 	}
 	
 	const FVector ActorLocation = GetOwner()->GetActorLocation();
